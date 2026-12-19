@@ -45,11 +45,13 @@ export function createInitialState(): ReevitState {
 export function reevitReducer(state: ReevitState, action: ReevitAction): ReevitState {
   switch (action.type) {
     case 'INIT_START':
-      return { ...state, status: 'loading', error: null };
+      return { ...state, status: 'loading', result: null, error: null };
     case 'INIT_SUCCESS':
       return {
         ...state,
         status: 'ready',
+        result: null,
+        error: null,
         paymentIntent: action.payload,
         selectedMethod:
           action.payload.availableMethods?.length === 1 ? action.payload.availableMethods[0] : null,

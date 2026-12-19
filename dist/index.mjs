@@ -580,6 +580,35 @@ function cacheIntentResponse(key, response) {
 function clearIntentCacheEntry(key) {
   forgetKey(toLookupKey(key));
 }
+function createIntentScope() {
+  const attempts = /* @__PURE__ */ new Map();
+  const keys = /* @__PURE__ */ new Set();
+  return {
+    resolve(options) {
+      const { config } = options;
+      let scoped = options;
+      if (!config.idempotencyKey && !config.reference && !config.sessionSecret) {
+        const selection = JSON.stringify(buildIdempotencyPayload(options));
+        const key = attempts.get(selection) ?? newIdempotencyKey();
+        attempts.set(selection, key);
+        scoped = { ...options, config: { ...config, idempotencyKey: key } };
+      }
+      const identity = resolveIntentIdentity(scoped);
+      keys.add(identity.idempotencyKey);
+      return identity;
+    },
+    finish() {
+      for (const key of keys) clearIntentCacheEntry(key);
+      keys.clear();
+      attempts.clear();
+    }
+  };
+}
+function matchesPaymentConfirmation(intent, data) {
+  if (!data || typeof data !== "object") return false;
+  const value = data;
+  return typeof intent.id === "string" && !!intent.id.trim() && value.id === intent.id && Number.isSafeInteger(intent.amount) && intent.amount > 0 && value.amount === intent.amount && typeof intent.currency === "string" && /^[A-Za-z]{3}$/.test(intent.currency) && typeof value.currency === "string" && value.currency.toUpperCase() === intent.currency.toUpperCase();
+}
 
 // src/state.ts
 function createInitialState() {
@@ -594,11 +623,13 @@ function createInitialState() {
 function reevitReducer(state, action) {
   switch (action.type) {
     case "INIT_START":
-      return { ...state, status: "loading", error: null };
+      return { ...state, status: "loading", result: null, error: null };
     case "INIT_SUCCESS":
       return {
         ...state,
         status: "ready",
+        result: null,
+        error: null,
         paymentIntent: action.payload,
         selectedMethod: action.payload.availableMethods?.length === 1 ? action.payload.availableMethods[0] : null
       };
@@ -629,6 +660,7 @@ export {
   clearIntentCacheEntry,
   cn,
   createInitialState,
+  createIntentScope,
   createPaymentError,
   createReevitClient,
   createThemeVariables,
@@ -641,6 +673,7 @@ export {
   generateReference,
   getIntentCacheEntry,
   isPaymentError,
+  matchesPaymentConfirmation,
   newIdempotencyKey,
   reevitReducer,
   resolveIntentIdentity,

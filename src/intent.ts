@@ -15,7 +15,7 @@
  */
 
 import type { PaymentIntentResponse } from './api/client';
-import { attemptIdempotencyKey, generateIdempotencyKey } from './api/client';
+import { attemptIdempotencyKey, generateIdempotencyKey, newIdempotencyKey } from './api/client';
 import type { PaymentMethod, ReevitCheckoutConfig } from './types';
 import { generateReference } from './utils';
 
@@ -170,4 +170,50 @@ export function cacheIntentResponse(
 
 export function clearIntentCacheEntry(key: string): void {
   forgetKey(toLookupKey(key));
+}
+
+/**
+ * Keep anonymous browser purchases separate even when their parameters match.
+ * Create once per checkout. Retries share a wire key within that checkout.
+ * Merchant keys, order references and server sessions retain their retry identity.
+ */
+export function createIntentScope() {
+  const attempts = new Map<string, string>();
+  const keys = new Set<string>();
+
+  return {
+    resolve(options: IntentIdentityOptions) {
+      const { config } = options;
+      let scoped = options;
+      if (!config.idempotencyKey && !config.reference && !config.sessionSecret) {
+        // Keep this local to the checkout. Never store buyer details in web storage.
+        const selection = JSON.stringify(buildIdempotencyPayload(options));
+        const key = attempts.get(selection) ?? newIdempotencyKey();
+        attempts.set(selection, key);
+        scoped = { ...options, config: { ...config, idempotencyKey: key } };
+      }
+      const identity = resolveIntentIdentity(scoped);
+      keys.add(identity.idempotencyKey);
+      return identity;
+    },
+    finish() {
+      for (const key of keys) clearIntentCacheEntry(key);
+      keys.clear();
+      attempts.clear();
+    },
+  };
+}
+
+/** A status alone cannot identify the order or the money being confirmed. */
+export function matchesPaymentConfirmation(
+  intent: { id: string; amount: number; currency: string },
+  data: unknown,
+): boolean {
+  if (!data || typeof data !== 'object') return false;
+  const value = data as Record<string, unknown>;
+  return typeof intent.id === 'string' && !!intent.id.trim()
+    && value.id === intent.id
+    && Number.isSafeInteger(intent.amount) && intent.amount > 0 && value.amount === intent.amount
+    && typeof intent.currency === 'string' && /^[A-Za-z]{3}$/.test(intent.currency)
+    && typeof value.currency === 'string' && value.currency.toUpperCase() === intent.currency.toUpperCase();
 }

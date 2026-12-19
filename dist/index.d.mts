@@ -539,6 +539,28 @@ declare function getIntentCacheEntry(key: string): IntentCacheEntry | undefined;
 declare function cacheIntentPromise(key: string, promise: Promise<PaymentIntentResponse>): IntentCacheEntry;
 declare function cacheIntentResponse(key: string, response: PaymentIntentResponse): IntentCacheEntry;
 declare function clearIntentCacheEntry(key: string): void;
+/**
+ * Keep anonymous browser purchases separate even when their parameters match.
+ * Create once per checkout. Retries share a wire key within that checkout.
+ * Merchant keys, order references and server sessions retain their retry identity.
+ */
+declare function createIntentScope(): {
+    resolve(options: IntentIdentityOptions): {
+        /** The value to send as `Idempotency-Key`. */
+        idempotencyKey: string;
+        /** The local cache key. Never send this on the wire. */
+        lookupKey: string;
+        reference: string;
+        cacheEntry?: IntentCacheEntry;
+    };
+    finish(): void;
+};
+/** A status alone cannot identify the order or the money being confirmed. */
+declare function matchesPaymentConfirmation(intent: {
+    id: string;
+    amount: number;
+    currency: string;
+}, data: unknown): boolean;
 
 /**
  * Reevit State Machine
@@ -585,4 +607,4 @@ declare function createInitialState(): ReevitState;
  */
 declare function reevitReducer(state: ReevitState, action: ReevitAction): ReevitState;
 
-export { type APIErrorResponse, type CardFormData, type CheckoutProviderOption, type CheckoutSessionResponse, type CheckoutState, type ConfirmPaymentRequest, type CreatePaymentIntentRequest, type HubtelSessionResponse, type IntentCacheEntry, type MobileMoneyFormData, type MobileMoneyNetwork, type PSPConfig, type PSPType, type PaymentDetailResponse, type PaymentError, type PaymentIntent, type PaymentIntentResponse, type PaymentMethod, type PaymentResult, type PaymentSource, ReevitAPIClient, type ReevitAPIClientConfig, type ReevitAPIResult, type ReevitAction, type ReevitCheckoutCallbacks, type ReevitCheckoutConfig, type ReevitState, type ReevitTheme, attemptIdempotencyKey, cacheIntentPromise, cacheIntentResponse, clearIdempotencyAttemptKeys, clearIntentCacheEntry, cn, createInitialState, createPaymentError, createReevitClient, createThemeVariables, currencyExponent, detectCountryFromCurrency, detectNetwork, formatAmount, formatPhone, generateIdempotencyKey, generateReference, getIntentCacheEntry, isPaymentError, newIdempotencyKey, reevitReducer, resolveIntentIdentity, toMinorUnits, validatePhone };
+export { type APIErrorResponse, type CardFormData, type CheckoutProviderOption, type CheckoutSessionResponse, type CheckoutState, type ConfirmPaymentRequest, type CreatePaymentIntentRequest, type HubtelSessionResponse, type IntentCacheEntry, type IntentIdentityOptions, type MobileMoneyFormData, type MobileMoneyNetwork, type PSPConfig, type PSPType, type PaymentDetailResponse, type PaymentError, type PaymentIntent, type PaymentIntentResponse, type PaymentMethod, type PaymentResult, type PaymentSource, ReevitAPIClient, type ReevitAPIClientConfig, type ReevitAPIResult, type ReevitAction, type ReevitCheckoutCallbacks, type ReevitCheckoutConfig, type ReevitState, type ReevitTheme, attemptIdempotencyKey, cacheIntentPromise, cacheIntentResponse, clearIdempotencyAttemptKeys, clearIntentCacheEntry, cn, createInitialState, createIntentScope, createPaymentError, createReevitClient, createThemeVariables, currencyExponent, detectCountryFromCurrency, detectNetwork, formatAmount, formatPhone, generateIdempotencyKey, generateReference, getIntentCacheEntry, isPaymentError, matchesPaymentConfirmation, newIdempotencyKey, reevitReducer, resolveIntentIdentity, toMinorUnits, validatePhone };
