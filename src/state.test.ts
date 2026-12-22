@@ -145,3 +145,10 @@ describe('reevitReducer', () => {
     expect(state).toEqual(snapshot);
   });
 });
+
+it('clears prior results and errors when initializing another checkout', () => {
+  const previous = { ...ready(), error: ERROR, result: RESULT };
+  for (const action of [{ type: 'INIT_START' }, { type: 'INIT_SUCCESS', payload: INTENT }] as const) {
+    expect(reevitReducer(previous, action)).toMatchObject({ result: null, error: null });
+  }
+});

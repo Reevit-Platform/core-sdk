@@ -4,6 +4,8 @@ import type { PaymentIntentResponse } from './api/client';
 import { clearIdempotencyAttemptKeys, generateIdempotencyKey } from './api/client';
 import {
   cacheIntentPromise,
+  createIntentScope,
+  matchesPaymentConfirmation,
   cacheIntentResponse,
   clearIntentCacheEntry,
   getIntentCacheEntry,
@@ -204,4 +206,57 @@ describe('in-flight intent cache', () => {
   it('resolves the identity for a lookup key with no cached entry', () => {
     expect(getIntentCacheEntry(generateIdempotencyKey({ nothing: 'cached' }))).toBeUndefined();
   });
+});
+
+describe('checkout lifetime', () => {
+  it('deduplicates repeated taps but separates identical parallel and subsequent purchases', () => {
+    const checkout = createIntentScope();
+    const other = createIntentScope();
+    const input = { config: CONFIG };
+    const first = checkout.resolve(input);
+    const pending = Promise.resolve(intent('first'));
+    cacheIntentPromise(first.idempotencyKey, pending);
+    expect(checkout.resolve(input).cacheEntry?.promise).toBe(pending);
+    cacheIntentResponse(first.idempotencyKey, intent('first'));
+    const selection = checkout.resolve({ ...input, preferredProvider: 'hubtel' });
+    cacheIntentResponse(selection.idempotencyKey, intent('selected'));
+    const parallel = other.resolve(input);
+    expect(parallel.idempotencyKey).not.toBe(first.idempotencyKey);
+    expect(parallel.cacheEntry?.response).toBeUndefined();
+    checkout.finish();
+    expect(getIntentCacheEntry(first.idempotencyKey)).toBeUndefined();
+    expect(getIntentCacheEntry(selection.idempotencyKey)).toBeUndefined();
+    expect(getIntentCacheEntry(parallel.idempotencyKey)).toBeDefined();
+    const next = checkout.resolve(input);
+    expect(next.idempotencyKey).not.toBe(first.idempotencyKey);
+    expect(next.reference).not.toBe(first.reference);
+    expect(next.cacheEntry?.response).toBeUndefined();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it.each([{ reference: 'order-123' }, { idempotencyKey: 'retry-123' }, { sessionSecret: 'cs_server' }])(
+    'keeps a merchant or session retry key while clearing stale data for %j', (fields) => {
+      const checkout = createIntentScope();
+      const input = { config: { ...CONFIG, ...fields } };
+      const first = checkout.resolve(input);
+      cacheIntentResponse(first.idempotencyKey, intent('previous'));
+      checkout.finish();
+      const retry = createIntentScope().resolve(input);
+      expect(retry.idempotencyKey).toBe(first.idempotencyKey);
+      expect(retry.cacheEntry?.response).toBeUndefined();
+    },
+  );
+});
+
+describe('matchesPaymentConfirmation', () => {
+  const active = { id: 'pay_A', amount: 1000, currency: 'GHS' };
+  it('compares exact minor units and canonical currency independently of the status check', () => {
+    expect(matchesPaymentConfirmation(active, { ...active, currency: 'ghs', status: 'succeeded' })).toBe(true);
+  });
+  it.each([null, {}, { id: 'pay_B' }, { amount: 1 }, { amount: '1000' }, { currency: 'USD' }])(
+    'rejects incomplete or unrelated confirmation %j', (fields) => {
+      const data = fields && Object.keys(fields).length ? { ...active, ...fields } : fields;
+      expect(matchesPaymentConfirmation(active, { ...data, status: 'succeeded' })).toBe(false);
+    },
+  );
 });

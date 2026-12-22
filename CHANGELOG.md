@@ -2,6 +2,11 @@
 
 All notable changes to `@reevit/core` will be documented in this file.
 
+## [0.9.2] - 2026-12-19
+
+- Added `createIntentScope()` to keep repeated taps within a checkout on the same attempt and separate identical purchases. Call `finish()` after verified success.
+- Added `matchesPaymentConfirmation()` to compare a server confirmation with the expected payment ID, amount and currency. A matching payment still needs a `succeeded` status.
+
 ## [0.9.1] - 2026-09-02
 
 ### Fixed

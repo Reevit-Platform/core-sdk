@@ -60,6 +60,9 @@ export {
 // Intent identity + cache helpers
 export {
   resolveIntentIdentity,
+  createIntentScope,
+  matchesPaymentConfirmation,
+  type IntentIdentityOptions,
   getIntentCacheEntry,
   cacheIntentPromise,
   cacheIntentResponse,
